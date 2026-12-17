@@ -1,0 +1,9 @@
+# my working backups of main.lua
+*-backup
+*.bak
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
