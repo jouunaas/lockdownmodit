@@ -6,6 +6,9 @@ For private lobbies with friends.
 
 ## Install
 
+Full step-by-step guide: [SETUP.md](SETUP.md). Notes for AI coding agents: [AGENTS.md](AGENTS.md).
+
+
 1. Install UE4SS v4.0.0 into
    `...\LOCKDOWN Protocol\LockdownProtocol\Binaries\Win64\` (`dwmapi.dll` + `ue4ss\`).
 2. Add `MyMods : 1` to `ue4ss\Mods\mods.txt` (above the `Keybinds` line).
