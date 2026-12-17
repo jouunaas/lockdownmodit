@@ -655,7 +655,7 @@ function MM.SetNoclipSpeed(v) State.noclipSpeed = v end
 function MM.NoclipSpeed() return State.noclipSpeed or NOCLIP_SPEED end
 
 -- Each module adds its own actions to MM.actions.
-for _, mod in ipairs({ "size", "build", "god", "aimbot", "protect", "menu" }) do
+for _, mod in ipairs({ "size", "build", "god", "aimbot", "protect", "fish", "menu" }) do
     local ok, err = pcall(require, mod)
     if ok then Log("module loaded: " .. mod) else Log("module FAILED: " .. mod .. ": " .. tostring(err)) end
 end

@@ -13,6 +13,8 @@ local Log, Vec = MM.Log, MM.Vec
 local cfg = MM.Cfg.protect or {}
 local BURST = cfg.burstCount or 3          -- teleports within WINDOW seconds = grab
 local WINDOW = cfg.burstWindow or 1.0
+local FASTBURST = cfg.fastBurstCount or 2  -- this many within FASTWINDOW = grab (quicker reaction)
+local FASTWINDOW = cfg.fastBurstWindow or 0.4
 local HOLD = cfg.holdSeconds or 1.5        -- keep you pinned this long after a grab
 local MAX_H = cfg.maxHorizontalSpeed or 2500
 local MAX_UP = cfg.maxUpSpeed or 1500
@@ -54,11 +56,15 @@ local function EnsureHook()
         for _, t in ipairs(P.tps) do if P.now - t < WINDOW then table.insert(keep, t) end end
         table.insert(keep, P.now)
         P.tps = keep
-        if #keep >= BURST then
+        -- fast burst: FASTBURST teleports inside the shorter FASTWINDOW (reacts in ~2 frames)
+        local fast = 0
+        for _, t in ipairs(keep) do if P.now - t < FASTWINDOW then fast = fast + 1 end end
+        if #keep >= BURST or fast >= FASTBURST then
             if P.now >= P.pinUntil then
                 P.safePos = P.lastPos
                 P.blocked = P.blocked + 1
-                Log("protect: grab detected (" .. #keep .. " teleports in " .. WINDOW .. "s), holding position")
+                Log("protect: grab detected (" .. #keep .. " tp/" .. WINDOW .. "s, " .. fast
+                    .. " tp/" .. FASTWINDOW .. "s) -> holding, blocked=" .. P.blocked)
             end
             P.pinUntil = P.now + HOLD
         end

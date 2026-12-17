@@ -28,6 +28,7 @@ Full step-by-step guide: [SETUP.md](SETUP.md). Notes for AI coding agents: [AGEN
 | `MyMods/Scripts/god.lua` | God mode |
 | `MyMods/Scripts/aimbot.lua` | Aimbot + rifle toggle |
 | `MyMods/Scripts/protect.lua` | Anti-grab / anti-throw protection |
+| `MyMods/Scripts/fish.lua` | Fish-slap the player you look at (client-side) |
 | `MyMods/Scripts/menu.lua` | In-game menu (3D text) |
 
 ## Default keys
@@ -45,6 +46,7 @@ Full step-by-step guide: [SETUP.md](SETUP.md). Notes for AI coding agents: [AGEN
 | K | Aimbot + rifle (hold right mouse to aim) |
 | L | Anti-grab protection on/off (on by default) |
 | V | Throw the player you hold (host only) |
+| C | Fish-slap the player under your crosshair (works as a client) |
 | PgUp / PgDn / Home | Bigger / smaller / normal size |
 | B | Build mode on/off |
 | G / Z / R | Place / next piece / rotate |

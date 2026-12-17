@@ -93,6 +93,8 @@ local ENTRIES = {
       key = Keys("grab"), enter = function() A.grab() end },
     { name = "Throw held player", value = function() return "" end,
       key = Keys("throw"), enter = function() A.throw() end },
+    { name = "Fish slap (crosshair)", value = function() return "" end,
+      key = Keys("fishSlap"), enter = function() A.fishSlap() end },
 }
 
 -- indices of selectable rows

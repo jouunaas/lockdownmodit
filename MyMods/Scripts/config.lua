@@ -36,6 +36,7 @@ return {
         aimbot        = "K",
         antiGrab      = "L",       -- protection from being grabbed/thrown (on by default)
         throw         = "V",       -- throw the player you hold with grab (host only)       -- on: rifle + aim assist, off: removes rifle (F11 = fullscreen toggle)
+        fishSlap      = "C",       -- slap the player under your crosshair with a fish (works as a client)
 
         -- menu
         menu          = "INS",
@@ -90,6 +91,8 @@ return {
         enabled = true,             -- anti-grab on when the game starts
         burstCount = 3,             -- this many teleports ...
         burstWindow = 1.0,          -- ... within this many seconds = someone is grabbing you
+        fastBurstCount = 2,         -- OR this many teleports ...
+        fastBurstWindow = 0.4,      -- ... within this short a window = grab (reacts quicker)
         holdSeconds = 1.5,          -- stay pinned this long after a grab
         maxHorizontalSpeed = 2500,  -- faster than this (thrown) gets slowed down
         maxUpSpeed = 1500,
@@ -101,6 +104,12 @@ return {
         maxAngle = 15,
         minDist = 150,
         maxDist = 1500,
+    },
+
+    fish = {
+        fishId = 0,            -- which fish (int) to send; try 1,2,... if 0 does nothing
+        maxRange = 4000,       -- how far the target can be
+        maxAngle = 20,         -- degrees off your crosshair
     },
 
     menu = {
