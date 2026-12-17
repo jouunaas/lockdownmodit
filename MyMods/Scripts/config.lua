@@ -33,7 +33,9 @@ return {
 
         -- combat
         godMode       = "F9",
-        aimbot        = "F11",     -- on: rifle + aim assist, off: removes rifle
+        aimbot        = "K",
+        antiGrab      = "L",       -- protection from being grabbed/thrown (on by default)
+        throw         = "V",       -- throw the player you hold with grab (host only)       -- on: rifle + aim assist, off: removes rifle (F11 = fullscreen toggle)
 
         -- menu
         menu          = "INS",
@@ -84,7 +86,17 @@ return {
         weapon = "/Game/Items/Guns/Rifle/DA_Rifle.DA_Rifle",
     },
 
+    protect = {
+        enabled = true,             -- anti-grab on when the game starts
+        burstCount = 3,             -- this many teleports ...
+        burstWindow = 1.0,          -- ... within this many seconds = someone is grabbing you
+        holdSeconds = 1.5,          -- stay pinned this long after a grab
+        maxHorizontalSpeed = 2500,  -- faster than this (thrown) gets slowed down
+        maxUpSpeed = 1500,
+    },
+
     grab = {
+        throwSpeed = 2500,          -- throw (V) launch speed
         maxRange = 4000,
         maxAngle = 15,
         minDist = 150,

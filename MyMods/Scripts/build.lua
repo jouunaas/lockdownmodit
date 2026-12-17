@@ -44,7 +44,7 @@ end
 -- Spawning
 ---------------------------------------------------------------------------
 local function SpawnPiece(piece, loc, rot, ghost)
-    local world = MM.UEHelpers.GetWorld()
+    local world = MM.GetWorld()
     local cls = Find("/Script/Engine.StaticMeshActor")
     local mesh = Find(MeshPath(piece.mesh))
     if not world or not cls or not mesh then return nil end
@@ -127,10 +127,7 @@ local function UpdateGhost()
     end
 end
 
-LoopAsync(33, function()
-    if B.on then ExecuteInGameThread(function() pcall(UpdateGhost) end) end
-    return false
-end)
+MM.Every(33, function() if B.on then UpdateGhost() end end)
 
 ---------------------------------------------------------------------------
 -- Actions

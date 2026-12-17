@@ -36,9 +36,9 @@ Edit `Win64\ue4ss\UE4SS-settings.ini` (keep a copy of the original):
 
 | Setting | Value | Why |
 |---|---|---|
-| `ConsoleEnabled` | `1` | log console window |
-| `GuiConsoleEnabled` | `1` | UE4SS GUI (dumpers, live view) |
-| `GuiConsoleVisible` | `1` | show it on start |
+| `ConsoleEnabled` | `0` | keep off: the window steals input focus |
+| `GuiConsoleEnabled` | `0` | keep off for play (turn on only to use the GUI dumpers) |
+| `GuiConsoleVisible` | `0` | |
 | `EnableHotReloadSystem` | `1` | Ctrl+R reloads mods in game |
 | `EnableAutoReloadingLuaMods` | `1` | saving a mod file reloads it |
 

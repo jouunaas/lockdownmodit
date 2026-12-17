@@ -22,8 +22,8 @@ local function FindTarget(me, pc)
     local eye = MM.CamLoc(pc, me)
     local fwd = Dirs(MM.CamRot(pc))
     local best, bestAngle, bestPoint
-    for _, m in ipairs(FindAllOf("Mec_C") or {}) do
-        if m:IsValid() and m:GetAddress() ~= me:GetAddress() then
+    for _, m in ipairs(MM.Players()) do
+        do
             local alive = true
             pcall(function() alive = m.Alive ~= false end)
             if alive then
@@ -47,8 +47,17 @@ end
 local function AimTick()
     local me, pc = MM.GetPawn()
     if not me or not pc then return end
-    if HOLD ~= "" and not MM.KeyDown(pc, HOLD) then return end
-    local target, point, eye = FindTarget(me, pc)
+    local holding = HOLD == "" or MM.KeyDown(pc, HOLD)
+    local target, point, eye
+    if holding then target, point, eye = FindTarget(me, pc) end
+    -- diagnostics every ~2 s while on
+    AB.tick = (AB.tick or 0) + 1
+    if AB.tick % 120 == 1 then
+        local n = 0
+        n = #MM.Players()
+        Log(string.format("aimbot: holding=%s players=%d target=%s", tostring(holding), n,
+            target and target:GetFName():ToString() or "none"))
+    end
     if not target then return end
 
     local dx, dy, dz = point.X - eye.X, point.Y - eye.Y, point.Z - eye.Z
@@ -69,10 +78,7 @@ local function AimTick()
     end
 end
 
-LoopAsync(16, function()
-    if AB.on then ExecuteInGameThread(function() pcall(AimTick) end) end
-    return false
-end)
+MM.Every(16, function() if AB.on then AimTick() end end)
 
 local function ItemIndex(path)
     for i, p in ipairs(MM.ITEMS) do if p == path then return i end end

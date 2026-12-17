@@ -87,8 +87,12 @@ local ENTRIES = {
       enter = function() A.aimbot() end, change = function() A.aimbot() end },
 
     { section = "PLAYERS" },
+    { name = "Anti-grab protection", value = function() return onoff(MM.AntiGrab and MM.AntiGrab.IsOn()) end,
+      key = Keys("antiGrab"), enter = function() A.antiGrab() end, change = function() A.antiGrab() end },
     { name = "Grab / release player", value = function() return MM.State.grabbed and "HOLDING" or "" end,
       key = Keys("grab"), enter = function() A.grab() end },
+    { name = "Throw held player", value = function() return "" end,
+      key = Keys("throw"), enter = function() A.throw() end },
 }
 
 -- indices of selectable rows
@@ -138,7 +142,7 @@ local COLS = {
 }
 
 local function SpawnText(color)
-    local world = MM.UEHelpers.GetWorld()
+    local world = MM.GetWorld()
     local cls = StaticFindObject("/Script/Engine.TextRenderActor")
     if not world or not cls or not cls:IsValid() then return nil end
     local a = world:SpawnActor(cls, Vec(0, 0, 0), { Pitch = 0, Yaw = 0, Roll = 0 })
@@ -188,14 +192,12 @@ local function Follow()
 end
 
 local ticks = 0
-LoopAsync(16, function()
+MM.Every(16, function()
     if M.open then
         ticks = ticks + 1
         local refresh = ticks % 15 == 0   -- ~4x a second, picks up hotkey changes
-        ExecuteInGameThread(function()
-            pcall(Follow)
-            if refresh then pcall(Refresh) end
-        end)
+        pcall(Follow)
+        if refresh then pcall(Refresh) end
     end
     return false
 end)

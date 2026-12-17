@@ -60,11 +60,10 @@ MM.Size = {
 }
 
 -- Re-apply after respawn (new pawn) if you're not normal size.
-LoopAsync(500, function()
-    ExecuteInGameThread(function()
+MM.Every(500, function()
+    do
         if Current() == 1 then return end
         local pawn = MM.GetPawn()
         if pawn and pawn:GetAddress() ~= MM.State.sizePawn then Apply() end
-    end)
-    return false
+    end
 end)

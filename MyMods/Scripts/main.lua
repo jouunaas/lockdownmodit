@@ -33,10 +33,34 @@ local State = {
     itemIndex = 1,
 }
 
+-- UEHelpers.GetPlayerController() runs FindAllOf("PlayerController") (a scan of every
+-- object in the game) on EVERY call. Our loops called it ~250 times a second -> lag
+-- spikes. Remember the controller's path and look it up by name instead (cheap);
+-- only scan again when it's gone (map change, rejoin).
+local pcPath = nil
 local function GetPC()
+    if pcPath then
+        local pc = StaticFindObject(pcPath)
+        if pc and pc:IsValid() then return pc end
+        pcPath = nil
+    end
     local pc = UEHelpers.GetPlayerController()
-    if pc and pc:IsValid() then return pc end
+    if pc and pc:IsValid() then
+        local full = pc:GetFullName()
+        pcPath = full:match("^%S+%s+(.+)$") or full
+        return pc
+    end
     return nil
+end
+
+-- UEHelpers.GetWorld() also goes through the slow GetPlayerController.
+local function GetWorld()
+    local pc = GetPC()
+    if pc then
+        local ok, w = pcall(function() return pc:GetWorld() end)
+        if ok and w and w:IsValid() then return w end
+    end
+    return UEHelpers.GetWorld()
 end
 
 local function GetPawn()
@@ -58,6 +82,22 @@ local function Call(obj, fname, ...)
 end
 
 local function Vec(x, y, z) return { X = x, Y = y, Z = z } end
+
+-- Timers. NEVER use LoopAsync / ExecuteWithDelay: they run Lua on a separate thread
+-- while the game thread also runs our Lua, which corrupted memory and crashed the game
+-- three times. These run on the game thread only.
+local function Every(ms, fn)
+    LoopInGameThreadWithDelay(ms, function()
+        local ok, err = pcall(fn)
+        if not ok then Log("timer error: " .. tostring(err)) end
+    end)
+end
+local function After(ms, fn)
+    ExecuteInGameThreadWithDelay(ms, function()
+        local ok, err = pcall(fn)
+        if not ok then Log("delayed error: " .. tostring(err)) end
+    end)
+end
 
 -- Safe object references. Keeping a UObject in a Lua variable across frames can crash the
 -- game once the engine deletes it (a crash happened that way). Store the path instead and
@@ -99,34 +139,51 @@ local function Dist2(a, b)
 end
 
 ---------------------------------------------------------------------------
--- Fall-damage protection
--- Mec_C is a physics pawn (AsyncTickPawn), not a Character. Landing calls
--- "Touch Floor"(Velocity, Walk) -> "Fall Level"(Velocity). We zero that Velocity
--- for our own pawn while noclip is on and for a few seconds after (State.safeUntil).
+-- Fall safety
+-- DON'T RegisterHook functions of Mec_C's movement ("Touch Floor", "Fall Level", ...).
+-- Mec_C is an AsyncTickPawn: its movement runs on the async physics thread, and a Lua
+-- hook called from there runs concurrently with our game-thread Lua -> random crashes
+-- inside UE4SS (happened twice). Instead we avoid falls: FloorSnap() puts you just above
+-- the ground before physics is switched back on.
 ---------------------------------------------------------------------------
 State.safeUntil = 0
 local function Protect(seconds) State.safeUntil = math.max(State.safeUntil, os.clock() + seconds) end
-local function IsProtected() return State.noclip or os.clock() < State.safeUntil end
+local function EnsureHooks() end   -- kept so older callers still work; no hooks anymore
 
-local function IsLocalPawn(obj)
-    local me = GetPawn()
-    return me and obj and obj:IsValid() and obj:GetAddress() == me:GetAddress()
+-- Line trace from a to b (Visibility channel); returns the hit point or nil.
+local function LineTrace(a, b, ignoreActor)
+    local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    local world = GetWorld()
+    if not ksl or not ksl:IsValid() or not world then return nil end
+    local hit = {}
+    local ok, res = pcall(function()
+        return ksl:LineTraceSingle(world, a, b,
+            0, false, ignoreActor and { ignoreActor } or {}, 0, hit, true,
+            { R = 0, G = 0, B = 0, A = 0 }, { R = 0, G = 0, B = 0, A = 0 }, 0)
+    end)
+    if not ok or not res then return nil end
+    local p = hit.ImpactPoint or hit.Location
+    if p and p.Z then return Vec(p.X, p.Y, p.Z) end
+    return nil
 end
 
-local hooksDone = false
-local function EnsureHooks()
-    if hooksDone then return end
-    local ok1 = pcall(RegisterHook, "/Game/Character/Mec.Mec_C:Touch Floor", function(self, velocity)
-        if IsProtected() and IsLocalPawn(self:get()) then velocity:set(0.0) end
-    end)
-    local ok2 = pcall(RegisterHook, "/Game/Character/Mec.Mec_C:Fall Level", function(self, velocity)
-        if IsProtected() and IsLocalPawn(self:get()) then velocity:set(0.0) end
-    end)
-    hooksDone = ok1 and ok2
-    Log("fall protection hooks: TouchFloor=" .. tostring(ok1) .. " FallLevel=" .. tostring(ok2))
+-- Ground point straight below `loc`, or nil.
+local function GroundBelow(loc, ignoreActor)
+    return LineTrace(loc, Vec(loc.X, loc.Y, loc.Z - 100000), ignoreActor)
 end
--- Mec_C only exists once a map is loaded, so retry when any Mec spawns.
-NotifyOnNewObject("/Game/Character/Mec.Mec_C", function() ExecuteInGameThread(EnsureHooks) end)
+
+-- Move the pawn to just above the ground below it (call while physics is off).
+local function FloorSnap(pawn)
+    local loc = pawn:K2_GetActorLocation()
+    local g = GroundBelow(loc, pawn)
+    if not g then Log("floor snap: no ground found") return false end
+    local drop = loc.Z - g.Z
+    if drop > 150 then
+        pawn:K2_SetActorLocation(Vec(loc.X, loc.Y, g.Z + 100), false, {}, true)
+        Log(string.format("floor snap: lowered %.0f units", drop - 100))
+    end
+    return true
+end
 
 ---------------------------------------------------------------------------
 -- F1: noclip (physics based)
@@ -208,6 +265,9 @@ local function SetNoclip(on)
         end
         pawn:SetActorEnableCollision(false)
     else
+        State.unfreezeChecks = 20
+        local okSnap, errSnap = pcall(FloorSnap, pawn)   -- land gently instead of falling (physics still off)
+        if not okSnap then Log("floor snap error: " .. tostring(errSnap)) end
         pawn:SetActorEnableCollision(true)
         RestoreCollision()
         if body then
@@ -252,15 +312,34 @@ local function NoclipTick()
     pawn:K2_SetActorLocation(Vec(loc.X + d.X * step, loc.Y + d.Y * step, loc.Z + d.Z * step), false, {}, true)
 end
 
+-- Watchdog: the root sphere is always physics-simulated in normal play. If noclip is off
+-- but physics is still off, you are frozen in place (happened after turning noclip off).
+-- Switch it back on.
+-- Only for 5 s after noclip turns off, so we never fight the game's own states (dead etc.).
+Every(250, function()
+    if State.noclip or (State.unfreezeChecks or 0) <= 0 then return end
+    State.unfreezeChecks = State.unfreezeChecks - 1
+    local pawn = GetPawn()
+    if not pawn then return end
+    local body = GetBody(pawn)
+    if not body then return end
+    if body:IsSimulatingPhysics(FName("None")) then return end
+    pawn:SetActorEnableCollision(true)
+    RestoreCollision()
+    pcall(function() body:SetCollisionEnabled(3) end)          -- QueryAndPhysics, needed to simulate
+    pcall(function() body:SetEnableGravity(true) end)
+    pcall(function() body:SetSimulatePhysics(true) end)
+    pcall(function() pawn["Request Fly"] = false end)
+    Log("unfreeze: physics was off outside noclip, turned it back on (simulating=" ..
+        tostring(body:IsSimulatingPhysics(FName("None"))) .. ")")
+end)
+
 local function ToggleNoclip()
     State.noclip = not State.noclip
     SetNoclip(State.noclip)
 end
 
-LoopAsync(16, function()
-    if State.noclip then ExecuteInGameThread(function() pcall(NoclipTick) end) end
-    return false   -- keep looping
-end)
+Every(16, function() if State.noclip then NoclipTick() end end)
 
 ---------------------------------------------------------------------------
 -- F2: respawn
@@ -370,8 +449,8 @@ local function SpawnFloorItem()
     if not Call(spawner, "Spawn Item", item) then return end
 
     -- give the spawn a moment, then find the new item and bring it here
-    ExecuteWithDelay(200, function()
-        ExecuteInGameThread(function()
+    After(200, function()
+        do
             local found
             for _, w in ipairs(FindAllOf("WorldItem_C") or {}) do
                 if not before[w:GetAddress()] then found = w break end
@@ -381,7 +460,7 @@ local function SpawnFloorItem()
                 found:K2_SetActorLocation(at, false, {}, true)
             end
             Log("item placed: " .. found:GetFName():ToString())
-        end)
+        end
     end)
 end
 
@@ -422,6 +501,28 @@ local function GiveItem()
     Call(pawn, "All Pick Item", data, CamRot(pc) and Dirs(CamRot(pc)) or Vec(0, 0, 0))
 end
 
+-- Other players, rescanned twice a second (FindAllOf is a full object scan; never
+-- call it every frame). Stored as paths, see Ref/Deref.
+local playerRefs = {}
+Every(500, function()
+    local me = GetPawn()
+    local list = {}
+    for _, m in ipairs(FindAllOf("Mec_C") or {}) do
+        if m:IsValid() and (not me or m:GetAddress() ~= me:GetAddress()) then
+            table.insert(list, Ref(m))
+        end
+    end
+    playerRefs = list
+end)
+local function Players()
+    local out = {}
+    for _, r in ipairs(playerRefs) do
+        local m = Deref(r)
+        if m then table.insert(out, m) end
+    end
+    return out
+end
+
 ---------------------------------------------------------------------------
 -- F4: grab the player you are looking at, fly them around with your camera.
 -- Players' own clients control their position, so a server-side move gets
@@ -442,8 +543,8 @@ local function FindLookedAtPlayer(me, pc)
     local eye = CamLoc(pc, me)
     local fwd = Dirs(CamRot(pc))
     local best, bestAngle, bestDist
-    for _, m in ipairs(FindAllOf("Mec_C") or {}) do
-        if m:IsValid() and m:GetAddress() ~= me:GetAddress() then
+    for _, m in ipairs(Players()) do
+        do
             local p = m:K2_GetActorLocation()
             local v = Vec(p.X - eye.X, p.Y - eye.Y, p.Z - eye.Z)
             local dist = math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
@@ -491,21 +592,62 @@ local function GrabTick()
     end
 end
 
-LoopAsync(50, function()
-    if State.grabbed then ExecuteInGameThread(function() pcall(GrabTick) end) end
-    return false
-end)
+Every(50, function() if State.grabbed then GrabTick() end end)
+
+-- Throw (host only): release the held player with a velocity along your view and fly
+-- them along a ballistic arc with "All TP" steps until they hit something.
+local THROW_SPEED = (Cfg.grab and Cfg.grab.throwSpeed) or 2500
+local GRAVITY = 980
+local function ThrowGrabbed()
+    local g = Deref(State.grabbed)
+    if not g then Log("throw: not holding anyone (grab with F4 first)") return end
+    local _, pc = GetPawn()
+    local fwd = Dirs(CamRot(pc))
+    State.grabbed = nil
+    State.throw = {
+        ref = Ref(g),
+        pos = g:K2_GetActorLocation(),
+        vel = Vec(fwd.X * THROW_SPEED, fwd.Y * THROW_SPEED, fwd.Z * THROW_SPEED + 300),
+        steps = 0,
+    }
+    Log("threw " .. g:GetFName():ToString())
+end
+
+local function ThrowTick()
+    local t = State.throw
+    local g = Deref(t.ref)
+    t.steps = t.steps + 1
+    if not g or t.steps > 80 then State.throw = nil return end      -- max 4 s
+    local dt = 0.05
+    local p, v = t.pos, t.vel
+    local nextPos = Vec(p.X + v.X * dt, p.Y + v.Y * dt, p.Z + v.Z * dt)
+    v.Z = v.Z - GRAVITY * dt
+    local hit = LineTrace(p, nextPos, g)
+    if hit then
+        -- stop just in front of whatever we hit
+        local land = Vec(hit.X - v.X * 0.02, hit.Y - v.Y * 0.02, hit.Z + 60)
+        if not Call(g, "All TP", land, 0) then g:K2_SetActorLocation(land, false, {}, true) end
+        State.throw = nil
+        return
+    end
+    t.pos = nextPos
+    if not Call(g, "All TP", nextPos, 0) then g:K2_SetActorLocation(nextPos, false, {}, true) end
+end
+
+Every(50, function() if State.throw then ThrowTick() end end)
 ---------------------------------------------------------------------------
 -- Shared API for the other modules (size.lua, build.lua, menu.lua)
 ---------------------------------------------------------------------------
+
 MM = {
-    Log = Log, Cfg = Cfg, State = State, UEHelpers = UEHelpers,
+    Log = Log, GetWorld = GetWorld, Players = Players, GroundBelow = GroundBelow, LineTrace = LineTrace, Cfg = Cfg, State = State, UEHelpers = UEHelpers,
+    Every = Every, After = After,
     GetPC = GetPC, GetPawn = GetPawn, Call = Call, Vec = Vec, Dirs = Dirs, Ref = Ref, Deref = Deref,
     CamRot = CamRot, CamLoc = CamLoc, KeyDown = KeyDown, Protect = Protect,
     EnsureHooks = EnsureHooks, ITEMS = ITEMS, ShortName = ShortName,
     actions = {
         noclip = ToggleNoclip, respawn = Respawn, teleport = TeleportToSpawn,
-        grab = GrabToggle, giveItem = GiveItem, prevItem = PrevItem, loadItemData = LoadItemData,
+        grab = GrabToggle, throw = ThrowGrabbed, giveItem = GiveItem, prevItem = PrevItem, loadItemData = LoadItemData,
         nextItem = CycleItem, floorItem = SpawnFloorItem,
     },
 }
@@ -513,7 +655,7 @@ function MM.SetNoclipSpeed(v) State.noclipSpeed = v end
 function MM.NoclipSpeed() return State.noclipSpeed or NOCLIP_SPEED end
 
 -- Each module adds its own actions to MM.actions.
-for _, mod in ipairs({ "size", "build", "god", "aimbot", "menu" }) do
+for _, mod in ipairs({ "size", "build", "god", "aimbot", "protect", "menu" }) do
     local ok, err = pcall(require, mod)
     if ok then Log("module loaded: " .. mod) else Log("module FAILED: " .. mod .. ": " .. tostring(err)) end
 end
@@ -539,10 +681,12 @@ for action, spec in pairs(Cfg.keys) do
     local fn = MM.actions[action]
     local key, mods = ParseKey(spec)
     if fn and key then
-        local run = function() ExecuteInGameThread(function()
+        -- build the game-thread function once; the key callback only queues it
+        local inner = function()
             local ok, err = pcall(fn)
             if not ok then Log("action " .. action .. " failed: " .. tostring(err)) end
-        end) end
+        end
+        local run = function() ExecuteInGameThread(inner) end
         if #mods > 0 then RegisterKeyBind(key, mods, run) else RegisterKeyBind(key, run) end
         table.insert(bound, action .. "=" .. spec)
     elseif spec ~= "" then

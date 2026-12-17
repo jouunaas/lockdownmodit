@@ -27,6 +27,7 @@ Full step-by-step guide: [SETUP.md](SETUP.md). Notes for AI coding agents: [AGEN
 | `MyMods/Scripts/build.lua` | Grid building |
 | `MyMods/Scripts/god.lua` | God mode |
 | `MyMods/Scripts/aimbot.lua` | Aimbot + rifle toggle |
+| `MyMods/Scripts/protect.lua` | Anti-grab / anti-throw protection |
 | `MyMods/Scripts/menu.lua` | In-game menu (3D text) |
 
 ## Default keys
@@ -41,7 +42,9 @@ Full step-by-step guide: [SETUP.md](SETUP.md). Notes for AI coding agents: [AGEN
 | F6 / F7 | Previous / next item |
 | F8 | Drop selected item on the floor |
 | F9 | God mode |
-| F11 | Aimbot + rifle (hold right mouse to aim) |
+| K | Aimbot + rifle (hold right mouse to aim) |
+| L | Anti-grab protection on/off (on by default) |
+| V | Throw the player you hold (host only) |
 | PgUp / PgDn / Home | Bigger / smaller / normal size |
 | B | Build mode on/off |
 | G / Z / R | Place / next piece / rotate |
